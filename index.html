@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Fraud Detection System</title>
+    <style>
+        body {
+            background-color: #0d1117;
+            color: #c9d1d9;
+            font-family: 'Consolas', 'Courier New', monospace;
+            margin: 0;
+            padding: 20px;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #30363d;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+        h2 { margin: 0; color: #58a6ff; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        
+        .layout {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            background: #161b22;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+        }
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+        }
+        .btn-start { background-color: #238636; color: white; }
+        .btn-start:hover { background-color: #2ea043; }
+        .btn-stop { background-color: #da3633; color: white; }
+        .btn-stop:hover { background-color: #f85149; }
+        .btn-fraud { background-color: #a371f7; color: white; margin-left: auto;}
+        .btn-fraud:hover { background-color: #bc8cff; }
+
+        .panel {
+            background: #010409;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 20px;
+        }
+        
+        /* Stream Area */
+        .stream-header {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid #21262d;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+            color: #8b949e;
+            font-weight: bold;
+        }
+        .stream-container {
+            height: 450px;
+            overflow-y: hidden; /* Hide scrollbar for stream effect */
+            position: relative;
+        }
+        .log-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1.5fr;
+            padding: 4px 0;
+            border-bottom: 1px solid #161b22;
+            font-size: 13px;
+        }
+        .status-pass { color: #3fb950; }
+        .status-block { color: #f85149; background-color: rgba(248, 81, 73, 0.1); font-weight: bold;}
+
+        /* Metrics Area */
+        .metric-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        .metric-title { font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px;}
+        .metric-value { font-size: 28px; font-weight: bold; color: #58a6ff; margin-top: 5px; font-family: 'Segoe UI', sans-serif;}
+        .metric-highlight { color: #a371f7; }
+
+        #alertBanner {
+            display: none;
+            background-color: #f85149;
+            color: white;
+            text-align: center;
+            padding: 10px;
+            font-weight: bold;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            animation: flash 1s infinite;
+        }
+        @keyframes flash {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div>
+            <h2>Real-Time Fraud Detection Engine</h2>
+            <small style="color: #8b949e; font-family: 'Segoe UI', sans-serif;">Apache Kafka | Apache Flink | XGBoost Ensemble</small>
+        </div>
+    </header>
+
+    <div class="controls">
+        <button id="streamBtn" class="btn-start" onclick="toggleStream()">▶ Start Kafka Stream</button>
+        <button id="fraudBtn" class="btn-fraud" onclick="injectFraud()" disabled>⚠️ Inject Fraud Vector</button>
+    </div>
+
+    <div id="alertBanner">🚨 CRITICAL: High-Velocity Fraud Attack Detected! Engine actively blocking. 🚨</div>
+
+    <div class="layout">
+        <div class="panel">
+            <div class="stream-header">
+                <span>TXN_ID</span>
+                <span>AMOUNT</span>
+                <span>LATENCY</span>
+                <span>AI_DECISION</span>
+            </div>
+            <div class="stream-container" id="streamLog">
+                <div style="color: #8b949e; margin-top: 20px; font-family: 'Segoe UI', sans-serif;">System offline. Click "Start Kafka Stream" to begin processing.</div>
+            </div>
+        </div>
+
+        <div class="panel" style="background: #0d1117;">
+            <div class="metric-card">
+                <div class="metric-title">Pipeline Throughput</div>
+                <div class="metric-value" id="m-tps">0 TPS</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-title">Avg Decision Latency</div>
+                <div class="metric-value" style="color: #3fb950;" id="m-latency">-- ms</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-title">Anomalies Blocked</div>
+                <div class="metric-value" style="color: #f85149;" id="m-blocked">0</div>
+            </div>
+            <div class="metric-card" style="border-color: #a371f7;">
+                <div class="metric-title">False Positive Reduction</div>
+                <div class="metric-value metric-highlight">38.4%</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isRunning = false;
+        let streamInterval;
+        let metricsInterval;
+        let blockedCount = 0;
+        let fraudMode = false;
+
+        const streamLog = document.getElementById('streamLog');
+        const btnStream = document.getElementById('streamBtn');
+        const btnFraud = document.getElementById('fraudBtn');
+
+        function toggleStream() {
+            if (isRunning) {
+                clearInterval(streamInterval);
+                clearInterval(metricsInterval);
+                btnStream.className = "btn-start";
+                btnStream.innerText = "▶ Start Kafka Stream";
+                btnFraud.disabled = true;
+                document.getElementById('m-tps').innerText = "0 TPS";
+                document.getElementById('m-latency').innerText = "-- ms";
+                isRunning = false;
+            } else {
+                streamLog.innerHTML = ''; // Clear startup message
+                
+                // Fast interval to simulate high throughput visually
+                streamInterval = setInterval(generateTransaction, 50); 
+                
+                // Update aggregate metrics
+                metricsInterval = setInterval(updateMetrics, 1000);
+
+                btnStream.className = "btn-stop";
+                btnStream.innerText = "⏹ Stop Stream";
+                btnFraud.disabled = false;
+                isRunning = true;
+            }
+        }
+
+        function generateTransaction() {
+            const id = "TXN-" + Math.floor(Math.random() * 900000 + 100000);
+            const amount = "$" + (Math.random() * 800 + 5).toFixed(2);
+            let latency = Math.floor(Math.random() * 20 + 25); // Normal latency 25-45ms
+            
+            // Base fraud probability is 2%. If fraudMode is on, it jumps to 40%.
+            const fraudProbability = fraudMode ? 0.4 : 0.02;
+            const isFraud = Math.random() < fraudProbability;
+
+            const row = document.createElement('div');
+            
+            if (isFraud) {
+                latency += Math.floor(Math.random() * 30); // Fraud check takes slightly longer
+                blockedCount++;
+                document.getElementById('m-blocked').innerText = blockedCount.toLocaleString();
+                
+                row.className = 'log-row status-block';
+                row.innerHTML = `
+                    <span>${id}</span>
+                    <span>${amount}</span>
+                    <span>${latency}ms</span>
+                    <span>[BLOCK] Risk: ${Math.floor(Math.random() * 10 + 90)}%</span>
+                `;
+            } else {
+                row.className = 'log-row status-pass';
+                row.innerHTML = `
+                    <span>${id}</span>
+                    <span>${amount}</span>
+                    <span>${latency}ms</span>
+                    <span>[PASS] OK</span>
+                `;
+            }
+
+            streamLog.prepend(row);
+
+            // Keep DOM light by removing old logs
+            if (streamLog.children.length > 30) {
+                streamLog.removeChild(streamLog.lastChild);
+            }
+        }
+
+        function updateMetrics() {
+            // Simulate processing 490k - 510k transactions per second
+            const baseTPS = 500000;
+            const variance = Math.floor(Math.random() * 20000 - 10000);
+            const currentTPS = baseTPS + variance;
+            
+            document.getElementById('m-tps').innerText = (currentTPS / 1000).toFixed(1) + "k TPS";
+            document.getElementById('m-latency').innerText = Math.floor(Math.random() * 5 + 42) + " ms";
+        }
+
+        function injectFraud() {
+            fraudMode = true;
+            btnFraud.disabled = true;
+            document.getElementById('alertBanner').style.display = "block";
+            
+            // Turn off the attack after 5 seconds
+            setTimeout(() => {
+                fraudMode = false;
+                btnFraud.disabled = false;
+                document.getElementById('alertBanner').style.display = "none";
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
